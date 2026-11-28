@@ -468,10 +468,13 @@ function load(i){
   else tags.push(`<span class="tag">${cat==='rook'?'Rooks, ':''}${cur.pawns[0]} v ${cur.pawns[1]} pawns</span>`);
   if(cur.src==='lichess') tags.push(`<span class="tag">Lichess puzzle, rated ${Number(cur.rating)||'?'}</span>`);
   tags.push(`<span class="tag">${diff}: ${cur.keep} of ${cur.total} moves work</span>`);
-  if(cur.trap) tags.push('<span class="tag">Has a trap</span>');
+  if(cur.kind==='pre') tags.push('<span class="tag">A real player went wrong here</span>');
+  else if(cur.trap) tags.push('<span class="tag">Has a trap</span>');
   $('tags').innerHTML=tags.join('');
   $('idea').hidden=!IDEAS[cat]; $('idea').open=false; $('ideaTxt').textContent=IDEAS[cat]||'';
-  $('trapTxt').textContent=cur.trap?`Tempting but wrong: ${cur.trap}. Best: ${cur.best}.`:`Best: ${cur.best||'—'}.`;
+  $('trapTxt').textContent=cur.kind==='pre'&&cur.trap
+    ? `In the real game the player chose ${cur.trap}, which ${cur.mode==='draw'?'loses':'throws away the win'}. Best: ${cur.best}.`
+    : cur.trap?`Tempting but wrong: ${cur.trap}. Best: ${cur.best}.`:`Best: ${cur.best||'—'}.`;
   $('solTxt').textContent=(cur.pv||[]).length?'Engine line: '+cur.pv.join(' ')+' …':'';
   const gl=$('gameLink'); const url=String(cur.game||'');
   if(cur.src==='lichess'&&/^https:\/\/lichess\.org\/[A-Za-z0-9\/#]+$/.test(url)){gl.hidden=false;gl.querySelector('a').href=url;} else gl.hidden=true;
