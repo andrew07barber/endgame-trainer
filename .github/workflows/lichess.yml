@@ -1,0 +1,55 @@
+name: Build Lichess positions
+
+# Downloads the Lichess puzzle database (CC0), pulls out pawn and rook endgame
+# puzzles, checks each with Stockfish and commits positions-lichess.json.
+on:
+  workflow_dispatch:
+    inputs:
+      per_cell:
+        description: "Positions kept per (category, pawn count, rating band)"
+        default: "40"
+  push:
+    branches: [main]
+    paths:
+      - "tools/lichess/**"
+      - ".github/workflows/lichess.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: lichess-build
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Stockfish and Python packages
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q stockfish
+          ls /usr/games/stockfish
+          pip install chess zstandard
+
+      - name: Download the Lichess puzzle database
+        run: curl -sSfL -o puzzles.csv.zst https://database.lichess.org/lichess_db_puzzle.csv.zst && ls -lh puzzles.csv.zst
+
+      - name: Extract and check positions
+        env:
+          STOCKFISH: /usr/games/stockfish
+        run: |
+          python3 tools/lichess/build.py puzzles.csv.zst positions-lichess.json \
+            --per-cell "${{ github.event.inputs.per_cell || '40' }}" --workers "$(nproc)" --depth 20
+
+      - name: Commit the result
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add positions-lichess.json
+          git diff --cached --quiet && echo "No changes" && exit 0
+          git commit -m "Update Lichess positions"
+          git push
