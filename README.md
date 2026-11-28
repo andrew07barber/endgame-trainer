@@ -1,13 +1,15 @@
 # Endgame Trainer
 
-Pawn-ending drills against Stockfish, running entirely in the browser.
+Endgame drills against Stockfish, running entirely in the browser.
 
-- **Convert:** completely winning positions to win against best defence.
-- **Hold:** dead-drawn positions where a natural move loses.
+- **Pawn endings:** Convert (completely winning) or Hold (dead draw), 1-8 pawns per side.
+  Structures are evolved from the starting pawn set so they look like real games, the
+  side to move has no capture, and a quick natural-looking move fails (the "trap").
+- **Philidor:** hold rook and pawn against rook.
+- **Lucena:** win rook and pawn against rook.
+- **My games:** positions from Andrew's own games.
 - Positions live in `positions.json`. Each was checked with a deep Stockfish search.
-- `tools/generator/` holds the script that builds and checks positions.
-
-Planned: rook endings (Philidor, Lucena).
+- `tools/generator/gen2.py` builds and checks positions (needs Stockfish 16).
 
 ## Third-party code
 - Stockfish.js 18 (`sf/`), GPLv3, see `sf/COPYING-stockfish.txt`. Source: https://github.com/nmrugg/stockfish.js
