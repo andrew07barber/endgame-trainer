@@ -3,11 +3,13 @@
 Endgame drills against Stockfish, running entirely in the browser.
 
 - **Pawn endings:** Convert (completely winning) or Hold (dead draw), 1-8 pawns per side.
-  Structures are evolved from the starting pawn set so they look like real games, the
-  side to move has no capture, and a quick natural-looking move fails (the "trap").
-- **Philidor:** hold rook and pawn against rook.
-- **Lucena:** win rook and pawn against rook.
-- **My games:** positions from Andrew's own games.
+  Structures are evolved from the starting pawn set so they look like real games, and a
+  quick natural-looking move fails (the "trap"), so obvious captures and runaway passers
+  are filtered out.
+- **Philidor:** hold rook and pawn against rook from varied starting setups.
+- **Lucena:** win rook and pawn against rook (pawn on the 6th or 7th).
+- When you defend, the engine picks the most testing of its equally good moves
+  (pawn pushes, king advances, checks, no repetition) instead of shuffling.
 - Positions live in `positions.json`. Each was checked with a deep Stockfish search.
 - `tools/generator/gen2.py` builds and checks positions (needs Stockfish 16).
 

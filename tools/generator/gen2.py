@@ -9,7 +9,7 @@ Pawn endings:
   * Structures come from "evolving" the starting pawn set with random pawn moves
     and pawn trades, then removing pawns (as if pieces were traded off), so they
     look like real games rather than random clutter.
-  * The side to move has no capture available.
+  * Captures are allowed, but an obvious one fails the trap filter below.
   * A "glance" search (Stockfish 16 with its classical evaluation, depth 2-4, a
     rough stand-in for a quick human look) must pick a move that spoils the
     result, while the deep search finds the real answer: the "trap".
@@ -73,6 +73,7 @@ def evolve_structure():
 
 
 MIN_N = 1
+ALLOW_CAPTURES = True  # obvious captures fail the trap filter anyway
 
 
 def pawn_position(mode):
@@ -114,13 +115,13 @@ def pawn_position(mode):
         b.turn = user
         if not b.is_valid() or b.is_check() or b.is_game_over():
             continue
-        if any(b.is_capture(m) for m in b.legal_moves):
+        if ALLOW_CAPTURES is False and any(b.is_capture(m) for m in b.legal_moves):
             continue
         return b, user, nu, no
     return None
 
 
-def judge(eng, b, mode, *, sh=None, quick=12, multi=16, final=22, need_trap=True, win_lo=400, win_hi=1600):
+def judge(eng, b, mode, *, sh=None, quick=12, multi=16, final=22, need_trap=True, win_lo=400, win_hi=1600, final_hi=99999):
     sc = score_cp(eng.analyse(b, chess.engine.Limit(depth=quick))["score"].relative)
     if mode == "win" and not (win_lo <= sc <= win_hi): return None
     if mode == "draw" and abs(sc) > 30: return None
@@ -140,7 +141,7 @@ def judge(eng, b, mode, *, sh=None, quick=12, multi=16, final=22, need_trap=True
     if need_trap and not trap: return None
     fin = eng.analyse(b, chess.engine.Limit(depth=final))
     fs = score_cp(fin["score"].relative)
-    if mode == "win" and fs < 400: return None
+    if mode == "win" and not (400 <= fs <= final_hi): return None
     if mode == "draw" and abs(fs) > 30: return None
     if not good(res.get(fin["pv"][0], -99999)):  # deep best must agree with multipv
         return None
@@ -158,58 +159,63 @@ def orient(b):
     return b
 
 
+def _rook_board(P, wk, bk, wr, br, turn):
+    if len({P, wk, bk, wr, br}) < 5 or chess.square_distance(wk, bk) < 2:
+        return None
+    b = chess.Board(None)
+    b.set_piece_at(P, chess.Piece(chess.PAWN, chess.WHITE))
+    b.set_piece_at(wk, chess.Piece(chess.KING, chess.WHITE)); b.set_piece_at(bk, chess.Piece(chess.KING, chess.BLACK))
+    b.set_piece_at(wr, chess.Piece(chess.ROOK, chess.WHITE)); b.set_piece_at(br, chess.Piece(chess.ROOK, chess.BLACK))
+    b.turn = turn
+    if not b.is_valid() or b.is_game_over():
+        return None
+    # no free piece: the side to move may not start by grabbing a rook or the pawn
+    if any(b.is_capture(m) for m in b.legal_moves):
+        return None
+    return b
+
+
+def clamp(x):
+    return min(7, max(0, x))
+
+
 def philidor():
-    """Classic Philidor setup. White: K+R+P, king on the 5th rank beside/ahead of the pawn.
-    Black (user, to move) defends with K on the queening square and R that belongs on the 6th rank."""
-    for _ in range(500):
-        b = chess.Board(None)
-        f = random.randint(1, 6)  # b..g
-        pr = random.choice([3, 4, 4, 5])          # pawn on 4th, 5th or 6th rank
+    """Rook + pawn v rook, Black (user) to move and defend, king in front of the pawn.
+    Pieces are scattered so the defence has to be set up, not just kept."""
+    for _ in range(800):
+        f = random.randint(1, 6)
+        pr = random.choice([2, 3, 3, 4, 4])                       # pawn on 3rd-5th rank
         P = chess.square(f, pr)
-        kr = 4 if pr < 5 else random.choice([4, 5])
-        wk = chess.square(min(7, max(0, f + random.choice([-1, 0, 1]))), kr)
-        if wk == P: continue
-        bk = chess.square(min(7, max(0, f + random.choice([0, 0, -1, 1]))), 7)
-        wr = random.choice([chess.square(random.randint(0, 7), 6)] * 2 + [chess.square(random.choice([0, 7]), random.randint(0, 6))])
-        if random.random() < 0.5:
-            br = chess.square(random.randint(0, 7), 5)        # already on the 6th: don't leave it
-        else:
-            br = random.choice([s for s in chess.SQUARES if chess.square_rank(s) in (7, 6, 2, 1, 0)])
-        sqs = [P, bk, wk, wr, br]
-        if len(set(sqs)) < 5 or chess.square_distance(wk, bk) < 2: continue
-        b.set_piece_at(P, chess.Piece(chess.PAWN, chess.WHITE))
-        b.set_piece_at(bk, chess.Piece(chess.KING, chess.BLACK)); b.set_piece_at(wk, chess.Piece(chess.KING, chess.WHITE))
-        b.set_piece_at(wr, chess.Piece(chess.ROOK, chess.WHITE)); b.set_piece_at(br, chess.Piece(chess.ROOK, chess.BLACK))
-        b.turn = chess.BLACK
-        if not b.is_valid() or b.is_check() or b.is_game_over(): continue
-        if any(b.is_capture(m) for m in b.legal_moves): continue
+        bk = chess.square(clamp(f + random.randint(-1, 1)), random.randint(pr + 2, 7))
+        wk = chess.square(clamp(f + random.randint(-2, 2)), clamp(pr + random.randint(-2, 1)))
+        wr = random.choice(chess.SQUARES); br = random.choice(chess.SQUARES)
+        b = _rook_board(P, wk, bk, wr, br, chess.BLACK)
+        if b is None or b.is_check():
+            continue
         return orient(b)
     return None
 
 
 def lucena():
-    """White (user): K on queening square, P on 7th, defending king cut off; White to move and win."""
-    for _ in range(500):
-        b = chess.Board(None)
+    """Rook + pawn v rook, White (user) to move and win: pawn on the 6th or 7th,
+    defending king cut off or about to be."""
+    for _ in range(800):
         f = random.randint(1, 6)
-        P = chess.square(f, 6); wk = chess.square(f, 7)
+        pr = random.choice([5, 6, 6])
+        P = chess.square(f, pr)
+        if pr == 6:
+            wk = chess.square(f, 7)                               # Lucena: king on the queening square
+        else:
+            wk = chess.square(clamp(f + random.randint(-1, 1)), random.randint(6, 7))  # one step earlier
         side = random.choice([-1, 1])
         kf = f + side * random.randint(2, 3)
-        if not 0 <= kf <= 7: continue
-        bk = chess.square(kf, random.randint(5, 7))
-        rf = f + side  # white rook cuts the king off on the file between
-        wr = chess.square(rf, random.randint(0, 4))
-        other = [x for x in range(8) if (x - f) * side < 0]
-        if not other: continue
-        br = chess.square(random.choice(other), random.randint(0, 5))
-        sqs = [P, wk, bk, wr, br]
-        if len(set(sqs)) < 5: continue
-        b.set_piece_at(P, chess.Piece(chess.PAWN, chess.WHITE)); b.set_piece_at(wk, chess.Piece(chess.KING, chess.WHITE))
-        b.set_piece_at(bk, chess.Piece(chess.KING, chess.BLACK)); b.set_piece_at(wr, chess.Piece(chess.ROOK, chess.WHITE))
-        b.set_piece_at(br, chess.Piece(chess.ROOK, chess.BLACK))
-        b.turn = chess.WHITE
-        if not b.is_valid() or b.is_game_over(): continue
-        if any(b.is_capture(m) for m in b.legal_moves): continue
+        if not 0 <= kf <= 7:
+            continue
+        bk = chess.square(kf, random.randint(3, 7))
+        wr = random.choice(chess.SQUARES); br = random.choice(chess.SQUARES)
+        b = _rook_board(P, wk, bk, wr, br, chess.WHITE)
+        if b is None:
+            continue
         return orient(b)
     return None
 
@@ -246,10 +252,12 @@ def main():
             b = philidor() if kind == "philidor" else lucena()
             if not b or b.fen() in seen: continue
             try:
-                res = judge(eng, b, mode, need_trap=False, quick=14, multi=18, final=24, win_lo=300, win_hi=99999)
+                res = judge(eng, b, mode, need_trap=False, quick=14, multi=18, final=24, win_lo=300,
+                            win_hi=99999 if kind == "philidor" else 2000,
+                            final_hi=99999 if kind == "philidor" else 2500)
             except Exception: continue
             if not res: continue
-            if res["lose"] / res["total"] < 0.2: continue
+            if res["lose"] / res["total"] < (0.2 if kind == "philidor" else 0.35): continue
             seen.add(b.fen()); made += 1
             user = "w" if b.turn == chess.WHITE else "b"
             print(json.dumps(dict(cat=kind, fen=b.fen(), mode=mode, user=user, pawns=[len(b.pieces(chess.PAWN, b.turn)), len(b.pieces(chess.PAWN, not b.turn))], **res)), flush=True)
